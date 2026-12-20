@@ -1,0 +1,41 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function signedIn() { return request.auth != null; }
+    function isAdmin() { return signedIn() && request.auth.token.email == 'admin@players.cardlounge.local'; }
+    function isMe(uid) { return signedIn() && request.auth.uid == uid; }
+
+    match /users/{uid} {
+      allow read: if isMe(uid) || isAdmin();
+      allow create, update: if isMe(uid)
+        && request.resource.data.keys().hasOnly(['id', 'nick', 'coins', 'state', 'updatedAt', 'created'])
+        && request.resource.data.coins is int && request.resource.data.coins >= 0
+        && request.resource.data.state is string && request.resource.data.state.size() < 300000;
+      allow delete: if false;
+      match /claims/{gid} {
+        allow read: if isMe(uid) || isAdmin();
+        allow create: if isMe(uid) && exists(/databases/$(db)/documents/grants/$(gid));
+        allow update, delete: if false;
+      }
+    }
+    match /ranks/{uid} {
+      allow read: if signedIn();
+      allow create, update: if isMe(uid)
+        && request.resource.data.keys().hasOnly(['nick', 'coins', 'avatar', 'updatedAt'])
+        && request.resource.data.coins is int;
+      allow delete: if false;
+    }
+    match /grants/{gid} {
+      allow read: if isAdmin() || (signedIn() && (resource.data.to == request.auth.uid || resource.data.to == 'all'));
+      allow create: if isAdmin()
+        && request.resource.data.keys().hasOnly(['to', 'coins', 'spins', 'note', 'by', 'at'])
+        && request.resource.data.coins is int && request.resource.data.coins >= 0 && request.resource.data.coins <= 10000000
+        && request.resource.data.spins is int && request.resource.data.spins >= 0 && request.resource.data.spins <= 1000;
+      allow update, delete: if isAdmin();
+    }
+    match /config/{doc} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+  }
+}

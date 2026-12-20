@@ -1,0 +1,7 @@
+node_modules/
+*.log
+.DS_Store
+tests/shots/
+tests/.three/
+__pycache__/
+assets_src/hdri/
